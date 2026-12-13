@@ -1,0 +1,11 @@
+# CFPilot control plane — deployed by Cloudflare Workers Builds
+name = "static-site-mirror"
+main = "packages/worker-core/dist/control.js"
+compatibility_date = "2026-10-01"
+workers_dev = false
+kv_namespaces = [
+  { binding = "KV", id = "e25254cbafa249aba55ef69e47826152" }
+]
+routes = [
+  { pattern = "sqyxukwdz7.cloud0214.qzz.io", custom_domain = true }
+]

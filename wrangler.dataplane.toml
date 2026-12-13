@@ -1,0 +1,11 @@
+# CFPilot data plane — deployed by Cloudflare Workers Builds
+name = "blog-assets-sync"
+main = "packages/worker-core/dist/dataplane.js"
+compatibility_date = "2026-10-01"
+workers_dev = false
+kv_namespaces = [
+  { binding = "KV", id = "e25254cbafa249aba55ef69e47826152" }
+]
+routes = [
+  { pattern = "cpdyqccb1p.cloud0214.qzz.io", custom_domain = true }
+]
