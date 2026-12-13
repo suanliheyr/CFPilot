@@ -1,0 +1,93 @@
+name: CFPilot Auto Update
+
+# 随项目更新（fork 同步模式）：
+#   1) 每次运行先 merge 上游 xmwengxing/CFPilot 的 main → 推回本 fork（= 开启同步）
+#   2) 用 fork 里的**项目源码**构建内核（控制面 + 数据面）
+#   3) 部署到 Cloudflare：随机前缀自定义域 + 关闭 workers.dev 原生域
+#   4) 部署后自检
+
+on:
+  schedule:
+    # 每天 04:23 UTC（= 12:23 中国时间）
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cfpilot-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: 同步上游源码并构建部署
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: 检出本 fork
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: 同步上游 main（fork 自动同步）
+        run: |
+          set -e
+          git config user.name  'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git remote get-url upstream >/dev/null 2>&1; then
+            git remote set-url upstream https://github.com/xmwengxing/CFPilot.git
+          else
+            git remote add upstream https://github.com/xmwengxing/CFPilot.git
+          fi
+          git fetch upstream main
+          if git diff --quiet HEAD upstream/main; then
+            echo '::notice::fork 已是上游最新'
+          else
+            if git merge --no-edit upstream/main; then
+              echo '::notice::已合并上游 main'
+            else
+              git merge --abort || true
+              echo '::warning::合并冲突，保留当前代码继续构建部署'
+            fi
+          fi
+          git push origin HEAD:main
+
+      - name: 准备 Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: 安装依赖
+        run: npm ci --no-audit --no-fund
+
+      - name: 从项目源码构建内核（控制面 + 数据面）
+        run: npm run build -w @cfpilot/worker-core
+
+      - name: 记录构建版本
+        id: src
+        run: echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: 准备 Python 环境
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet requests
+
+      - name: 部署到 Cloudflare（随机前缀自定义域 + 关闭原生域）
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CFPILOT_CONFIG: ${{ secrets.CFPILOT_CONFIG }}
+        run: |
+          printf '%s' "$CFPILOT_CONFIG" > config.json
+          .venv/bin/python deploy.py --source packages/worker-core/dist --build "${{ steps.src.outputs.sha }}"
+
+      - name: 部署后自检
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CFPILOT_CONFIG: ${{ secrets.CFPILOT_CONFIG }}
+        run: |
+          printf '%s' "$CFPILOT_CONFIG" > config.json
+          .venv/bin/python deploy.py --check
