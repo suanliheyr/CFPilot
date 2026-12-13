@@ -240,17 +240,18 @@ def main():
 
     # 1) KV
     log("① 准备 KV 命名空间…")
+    kv_title = cfg.get("kv_title") or "cfpilot"
     ns_id = cfg.get("kv_namespace_id")
     if not ns_id:
         for ns in cf.list_kv():
-            if ns.get("title") == cfg["kv_title"]:
+            if ns.get("title") == kv_title:
                 ns_id = ns["id"]
                 break
         if not ns_id:
-            ns_id = cf.create_kv(cfg["kv_title"])["id"]
+            ns_id = cf.create_kv(kv_title)["id"]
         cfg["kv_namespace_id"] = ns_id
         json.dump(cfg, open(CFG_PATH, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-    log(f"  · KV = {cfg['kv_title']} ({ns_id})")
+    log(f"  · KV = {kv_title} ({ns_id})")
 
     if args.status or args.check:
         doms = cf.list_domains()
